@@ -6,52 +6,82 @@ const btnSpeak = document.getElementById('btn-speak');
 
 let currentDetectedText = "";
 
-// Função para falar a tradução
+// Função para calcular a distância entre 2 pontos 3D
+function getDistance(p1, p2) {
+  return Math.sqrt(
+    Math.pow(p1.x - p2.x, 2) +
+    Math.pow(p1.y - p2.y, 2) +
+    Math.pow((p1.z || 0) - (p2.z || 0), 2)
+  );
+}
+
+// Fala a tradução via sintetizador nativo
 function speakText(text) {
   if ('speechSynthesis' in window && text.length > 0) {
-    window.speechSynthesis.cancel(); // Para leituras anteriores
+    window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = 'pt-BR';
     window.speechSynthesis.speak(utterance);
   }
 }
 
-// Algoritmo simplificado de geometria dos dedos
+// Algoritmo de vetor de distância (Imune a rotações da mão)
 function classifyGesture(landmarks) {
-  // Índices MediaPipe:
-  // Polegar: 4, Indicador: 8, Médio: 12, Anelar: 16, Mínimo: 20
-  // Articulações base (PIP/MCP): Indicador: 6, Médio: 10, Anelar: 14, Mínimo: 18
+  const wrist = landmarks[0];
 
-  const isIndexExtended = landmarks[8].y < landmarks[6].y;
-  const isMiddleExtended = landmarks[12].y < landmarks[10].y;
-  const isRingExtended = landmarks[16].y < landmarks[14].y;
-  const isPinkyExtended = landmarks[20].y < landmarks[18].y;
+  // Um dedo está ESTENDIDO se a ponta dele estiver mais longe do pulso do que a sua junta intermediária.
+  const isIndexExtended  = getDistance(landmarks[8], wrist)  > getDistance(landmarks[6], wrist);
+  const isMiddleExtended = getDistance(landmarks[12], wrist) > getDistance(landmarks[10], wrist);
+  const isRingExtended   = getDistance(landmarks[16], wrist) > getDistance(landmarks[14], wrist);
+  const isPinkyExtended  = getDistance(landmarks[20], wrist) > getDistance(landmarks[18], wrist);
+
+  // O polegar é avaliado medindo sua distância até a base do dedo mínimo (ponto 17)
+  const isThumbExtended  = getDistance(landmarks[4], landmarks[17]) > getDistance(landmarks[2], landmarks[17]);
+
+  // Regras de Combinação de Gestos em Libras
   
-  // Distância do polegar ao indicador para letra 'L' ou 'Joinha'
-  const isThumbExtended = Math.abs(landmarks[4].x - landmarks[8].x) > 0.1;
-
-  // Regras de Gestos
-  if (isIndexExtended && isThumbExtended && !isMiddleExtended && !isRingExtended && !isPinkyExtended) {
-    return "Letra L";
-  } 
-  if (isIndexExtended && isMiddleExtended && !isRingExtended && !isPinkyExtended) {
-    return "Letra V / Paz";
-  }
-  if (isIndexExtended && isMiddleExtended && isRingExtended && isPinkyExtended) {
+  // 1. Mão Aberta (Número 5)
+  if (isIndexExtended && isMiddleExtended && isRingExtended && isPinkyExtended && isThumbExtended) {
     return "Mão Aberta / Número 5";
   }
-  if (!isIndexExtended && !isMiddleExtended && !isRingExtended && !isPinkyExtended) {
-    return "Mão Fechada / Letra S";
-  }
-  if (isIndexExtended && !isMiddleExtended && !isRingExtended && !isPinkyExtended) {
-    return "Indicador / Número 1";
+
+  // 2. Letra B (Todos os 4 dedos estendidos para cima, polegar recolhido)
+  if (isIndexExtended && isMiddleExtended && isRingExtended && isPinkyExtended && !isThumbExtended) {
+    return "Letra B";
   }
 
-  return "Sinal Desconhecido";
+  // 3. Letra L (Indicador e Polegar abertos)
+  if (isIndexExtended && isThumbExtended && !isMiddleExtended && !isRingExtended && !isPinkyExtended) {
+    return "Letra L";
+  }
+
+  // 4. Letra V / Sinal de Paz (Indicador e Médio abertos)
+  if (isIndexExtended && isMiddleExtended && !isRingExtended && !isPinkyExtended && !isThumbExtended) {
+    return "Letra V / Paz";
+  }
+
+  // 5. Letra I (Apenas dedo mínimo estendido)
+  if (isPinkyExtended && !isIndexExtended && !isMiddleExtended && !isRingExtended) {
+    return "Letra I";
+  }
+
+  // 6. Indicador (Número 1)
+  if (isIndexExtended && !isMiddleExtended && !isRingExtended && !isPinkyExtended && !isThumbExtended) {
+    return "Número 1 / Indicador";
+  }
+
+  // 7. Letra A ou Letra S (Dedos fechados)
+  if (!isIndexExtended && !isMiddleExtended && !isRingExtended && !isPinkyExtended) {
+    if (isThumbExtended) {
+      return "Letra A";
+    }
+    return "Letra S / Punho Fechado";
+  }
+
+  return "Ajuste a posição da mão...";
 }
 
 function onResults(results) {
-  // Ajusta dimensões do canvas conforme o vídeo
   canvasElement.width = videoElement.videoWidth;
   canvasElement.height = videoElement.videoHeight;
 
@@ -60,11 +90,11 @@ function onResults(results) {
 
   if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
     for (const landmarks of results.multiHandLandmarks) {
-      // Desenha as conexões e os pontos das articulações
+      // Desenha as articulações na tela
       drawConnectors(canvasCtx, landmarks, HAND_CONNECTIONS, { color: '#00E676', lineWidth: 4 });
       drawLandmarks(canvasCtx, landmarks, { color: '#FF3D00', lineWidth: 2, radius: 4 });
 
-      // Classifica o gesto geométrico
+      // Detecta a posição
       const detected = classifyGesture(landmarks);
       if (detected !== currentDetectedText) {
         currentDetectedText = detected;
@@ -78,7 +108,7 @@ function onResults(results) {
   canvasCtx.restore();
 }
 
-// Configuração da biblioteca MediaPipe Hands
+// Inicialização do MediaPipe Hands via CDN
 const hands = new Hands({
   locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
 });
@@ -86,13 +116,13 @@ const hands = new Hands({
 hands.setOptions({
   maxNumHands: 1,
   modelComplexity: 1,
-  minDetectionConfidence: 0.7,
-  minTrackingConfidence: 0.7
+  minDetectionConfidence: 0.6,
+  minTrackingConfidence: 0.6
 });
 
 hands.onResults(onResults);
 
-// Inicialização da Câmera
+// Inicializa a câmera do navegador
 const camera = new Camera(videoElement, {
   onFrame: async () => {
     await hands.send({ image: videoElement });
@@ -103,7 +133,7 @@ const camera = new Camera(videoElement, {
 
 camera.start();
 
-// Eventos de Acessibilidade
+// Botão de Áudio
 btnSpeak.addEventListener('click', () => {
   if (currentDetectedText && currentDetectedText !== "Nenhuma mão detectada") {
     speakText(currentDetectedText);
