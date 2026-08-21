@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tradutor de Gestos de Libras</title>
+  <link rel="stylesheet" href="style.css">
+  
+  <!-- MediaPipe CDN Scripts -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+</head>
+<body>
+
+  <main class="app-container">
+    <header>
+      <h1>Tradutor Acessível de Gestos</h1>
+      <p>Posicione a mão em frente à câmera para tradução em tempo real.</p>
+    </header>
+
+    <div class="video-wrapper">
+      <video id="webcam" autoplay playsinline></video>
+      <canvas id="output-canvas"></canvas>
+    </div>
+
+    <section class="display-panel" aria-live="polite">
+      <h2>Gesto Identificado:</h2>
+      <div id="gesture-output" class="large-text">Aguardando câmera...</div>
+      <button id="btn-speak" type="button" aria-label="Ouvir texto traduzido">🔊 Ouvir Tradução</button>
+    </section>
+  </main>
+
+  <script src="script.js"></script>
+</body>
+</html>
