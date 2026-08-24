@@ -1,141 +1,158 @@
-const videoElement = document.getElementById('webcam');
-const canvasElement = document.getElementById('output-canvas');
-const canvasCtx = canvasElement.getContext('2d');
-const gestureOutput = document.getElementById('gesture-output');
-const btnSpeak = document.getElementById('btn-speak');
+// Variable Global para sintese de voz
+let isHoverReaderActive = true;
+let lastSpokenText = '';
+let hoverSpeechTimeout = null;
 
-let currentDetectedText = "";
-
-// Função para calcular a distância entre 2 pontos 3D
-function getDistance(p1, p2) {
-  return Math.sqrt(
-    Math.pow(p1.x - p2.x, 2) +
-    Math.pow(p1.y - p2.y, 2) +
-    Math.pow((p1.z || 0) - (p2.z || 0), 2)
-  );
-}
-
-// Fala a tradução via sintetizador nativo
+// Função principal de síntese falada
 function speakText(text) {
-  if ('speechSynthesis' in window && text.length > 0) {
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = 'pt-BR';
-    window.speechSynthesis.speak(utterance);
-  }
-}
-
-// Algoritmo de vetor de distância (Imune a rotações da mão)
-function classifyGesture(landmarks) {
-  const wrist = landmarks[0];
-
-  // Um dedo está ESTENDIDO se a ponta dele estiver mais longe do pulso do que a sua junta intermediária.
-  const isIndexExtended  = getDistance(landmarks[8], wrist)  > getDistance(landmarks[6], wrist);
-  const isMiddleExtended = getDistance(landmarks[12], wrist) > getDistance(landmarks[10], wrist);
-  const isRingExtended   = getDistance(landmarks[16], wrist) > getDistance(landmarks[14], wrist);
-  const isPinkyExtended  = getDistance(landmarks[20], wrist) > getDistance(landmarks[18], wrist);
-
-  // O polegar é avaliado medindo sua distância até a base do dedo mínimo (ponto 17)
-  const isThumbExtended  = getDistance(landmarks[4], landmarks[17]) > getDistance(landmarks[2], landmarks[17]);
-
-  // Regras de Combinação de Gestos em Libras
+  if (!('speechSynthesis' in window) || !text) return;
   
-  // 1. Mão Aberta (Número 5)
-  if (isIndexExtended && isMiddleExtended && isRingExtended && isPinkyExtended && isThumbExtended) {
-    return "Mão Aberta / Número 5";
-  }
+  const cleanText = text.trim();
+  if (!cleanText || cleanText === lastSpokenText) return;
 
-  // 2. Letra B (Todos os 4 dedos estendidos para cima, polegar recolhido)
-  if (isIndexExtended && isMiddleExtended && isRingExtended && isPinkyExtended && !isThumbExtended) {
-    return "Letra B";
-  }
+  window.speechSynthesis.cancel(); // Para falas anteriores imediatamente
 
-  // 3. Letra L (Indicador e Polegar abertos)
-  if (isIndexExtended && isThumbExtended && !isMiddleExtended && !isRingExtended && !isPinkyExtended) {
-    return "Letra L";
-  }
+  const utterance = new SpeechSynthesisUtterance(cleanText);
+  utterance.lang = 'pt-BR';
+  utterance.rate = 1.1; // Velocidade fluida para navegação em tempo real
 
-  // 4. Letra V / Sinal de Paz (Indicador e Médio abertos)
-  if (isIndexExtended && isMiddleExtended && !isRingExtended && !isPinkyExtended && !isThumbExtended) {
-    return "Letra V / Paz";
-  }
-
-  // 5. Letra I (Apenas dedo mínimo estendido)
-  if (isPinkyExtended && !isIndexExtended && !isMiddleExtended && !isRingExtended) {
-    return "Letra I";
-  }
-
-  // 6. Indicador (Número 1)
-  if (isIndexExtended && !isMiddleExtended && !isRingExtended && !isPinkyExtended && !isThumbExtended) {
-    return "Número 1 / Indicador";
-  }
-
-  // 7. Letra A ou Letra S (Dedos fechados)
-  if (!isIndexExtended && !isMiddleExtended && !isRingExtended && !isPinkyExtended) {
-    if (isThumbExtended) {
-      return "Letra A";
-    }
-    return "Letra S / Punho Fechado";
-  }
-
-  return "Ajuste a posição da mão...";
+  window.speechSynthesis.speak(utterance);
+  lastSpokenText = cleanText;
 }
 
-function onResults(results) {
-  canvasElement.width = videoElement.videoWidth;
-  canvasElement.height = videoElement.videoHeight;
+// 1. LEITOR AUTOMÁTICO AO PASSAR O MOUSE (Mouseover Reader)
+document.addEventListener('mouseover', (e) => {
+  if (!isHoverReaderActive) return;
 
-  canvasCtx.save();
-  canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+  // Encontra o elemento navegável mais próximo do ponteiro
+  const target = e.target.closest('h1, h2, h3, p, button, a, img, .color-name, .texture-badge, summary, li, .promo-text');
 
-  if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
-    for (const landmarks of results.multiHandLandmarks) {
-      // Desenha as articulações na tela
-      drawConnectors(canvasCtx, landmarks, HAND_CONNECTIONS, { color: '#00E676', lineWidth: 4 });
-      drawLandmarks(canvasCtx, landmarks, { color: '#FF3D00', lineWidth: 2, radius: 4 });
+  if (!target) return;
 
-      // Detecta a posição
-      const detected = classifyGesture(landmarks);
-      if (detected !== currentDetectedText) {
-        currentDetectedText = detected;
-        gestureOutput.textContent = currentDetectedText;
-      }
+  clearTimeout(hoverSpeechTimeout);
+
+  // Pequeno delay (120ms) para evitar leitura excessiva durante movimento rápido do mouse
+  hoverSpeechTimeout = setTimeout(() => {
+    let textToRead = '';
+
+    if (target.tagName === 'IMG') {
+      textToRead = target.getAttribute('alt') || 'Imagem do produto';
+    } else if (target.getAttribute('aria-label')) {
+      textToRead = target.getAttribute('aria-label');
+    } else {
+      textToRead = target.innerText || target.textContent;
     }
-  } else {
-    gestureOutput.textContent = "Nenhuma mão detectada";
-    currentDetectedText = "";
+
+    speakText(textToRead);
+  }, 120);
+});
+
+// Limpa histórico do último texto quando o mouse sai de um elemento
+document.addEventListener('mouseout', (e) => {
+  if (e.target.closest('h1, h2, h3, p, button, a, img, .color-name, .texture-badge, summary, li')) {
+    lastSpokenText = '';
   }
-  canvasCtx.restore();
+});
+
+// 2. TOGGLE DO LEITOR NO MOUSE (Ligar / Desligar)
+const btnToggleHover = document.getElementById('btn-toggle-hover-reader');
+const hoverStatusLabel = document.getElementById('hover-reader-status');
+
+if (btnToggleHover) {
+  btnToggleHover.addEventListener('click', () => {
+    isHoverReaderActive = !isHoverReaderActive;
+    
+    if (isHoverReaderActive) {
+      btnToggleHover.classList.add('active');
+      hoverStatusLabel.textContent = 'Voz no Mouse: LIGADA';
+      speakText('Leitor ao passar o mouse ativado');
+    } else {
+      btnToggleHover.classList.remove('active');
+      hoverStatusLabel.textContent = 'Voz no Mouse: DESLIGADA';
+      window.speechSynthesis.cancel();
+      alert('Leitor de voz ao passar o mouse foi desativado.');
+    }
+  });
 }
 
-// Inicialização do MediaPipe Hands via CDN
-const hands = new Hands({
-  locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+// 3. OUVIR PÁGINA TODA (Leitor Contínuo)
+const btnReadPage = document.getElementById('btn-read-page');
+let isReadingFullPage = false;
+
+if (btnReadPage && 'speechSynthesis' in window) {
+  btnReadPage.addEventListener('click', () => {
+    if (isReadingFullPage) {
+      window.speechSynthesis.cancel();
+      isReadingFullPage = false;
+      btnReadPage.classList.remove('speaking');
+      btnReadPage.querySelector('span').textContent = 'Ouvir Página Toda';
+    } else {
+      const mainContent = document.getElementById('main-content');
+      const textToRead = "Lumière Haute Couture. " + mainContent.innerText;
+      
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(textToRead);
+      utterance.lang = 'pt-BR';
+      utterance.rate = 1.0;
+
+      utterance.onend = () => {
+        isReadingFullPage = false;
+        btnReadPage.classList.remove('speaking');
+        btnReadPage.querySelector('span').textContent = 'Ouvir Página Toda';
+      };
+
+      window.speechSynthesis.speak(utterance);
+      isReadingFullPage = true;
+      btnReadPage.classList.add('speaking');
+      btnReadPage.querySelector('span').textContent = 'Pausar Voz';
+    }
+  });
+}
+
+// 4. FILTRO DE DALTONISMO
+const visionFilterSelect = document.getElementById('vision-filter');
+if (visionFilterSelect) {
+  visionFilterSelect.addEventListener('change', (e) => {
+    const selectedMode = e.target.value;
+    document.body.classList.remove('protanopia', 'deuteranopia', 'tritanopia');
+    if (selectedMode !== 'default') {
+      document.body.classList.add(selectedMode);
+    }
+  });
+}
+
+// 5. BOTÕES DE COMPRA
+const buyButtons = document.querySelectorAll('.btn-buy');
+const cartCounter = document.getElementById('cart-counter');
+let totalItems = 0;
+
+buyButtons.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    totalItems++;
+    if (cartCounter) cartCounter.textContent = totalItems;
+
+    const originalText = btn.textContent;
+    btn.textContent = '✓ Adicionado!';
+    btn.style.backgroundColor = '#16a34a';
+
+    const cardTitle = btn.closest('.product-card')?.querySelector('.product-title')?.textContent || 'Item';
+    speakText(`${cardTitle} adicionado à sacola de compras.`);
+
+    setTimeout(() => {
+      btn.textContent = originalText;
+      btn.style.backgroundColor = '';
+    }, 1500);
+  });
 });
 
-hands.setOptions({
-  maxNumHands: 1,
-  modelComplexity: 1,
-  minDetectionConfidence: 0.6,
-  minTrackingConfidence: 0.6
-});
-
-hands.onResults(onResults);
-
-// Inicializa a câmera do navegador
-const camera = new Camera(videoElement, {
-  onFrame: async () => {
-    await hands.send({ image: videoElement });
-  },
-  width: 640,
-  height: 480
-});
-
-camera.start();
-
-// Botão de Áudio
-btnSpeak.addEventListener('click', () => {
-  if (currentDetectedText && currentDetectedText !== "Nenhuma mão detectada") {
-    speakText(currentDetectedText);
-  }
-});
+// 6. BUSCA ACCESSÍVEL
+const searchBtn = document.getElementById('btn-search');
+if (searchBtn) {
+  searchBtn.addEventListener('click', () => {
+    const query = prompt('O que você está procurando? (ex: Vestido, Seda, Amarelo)');
+    if (query) {
+      speakText(`Buscando por: ${query}`);
+      alert(`Buscando por: "${query}"`);
+    }
+  });
+}

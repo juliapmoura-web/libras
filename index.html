@@ -3,33 +3,227 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Tradutor de Gestos de Libras</title>
+  <title>LUMIÈRE | Haute Couture & Acessibilidade</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
-  
-  <!-- MediaPipe CDN Scripts -->
-  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
 </head>
 <body>
 
-  <main class="app-container">
-    <header>
-      <h1>Tradutor Acessível de Gestos</h1>
-      <p>Posicione a mão em frente à câmera para tradução em tempo real.</p>
-    </header>
+  <!-- Filtros SVG de Daltonismo -->
+  <svg style="display:none">
+    <filter id="protanopia"><feColorMatrix type="matrix" values="0.567, 0.433, 0, 0, 0  0.558, 0.442, 0, 0, 0  0, 0.242, 0.758, 0, 0  0, 0, 0, 1, 0"/></filter>
+    <filter id="deuteranopia"><feColorMatrix type="matrix" values="0.625, 0.375, 0, 0, 0  0.7, 0.3, 0, 0, 0  0, 0.3, 0.7, 0, 0  0, 0, 0, 1, 0"/></filter>
+    <filter id="tritanopia"><feColorMatrix type="matrix" values="0.95, 0.05, 0, 0, 0  0, 0.433, 0.567, 0, 0  0, 0.475, 0.525, 0, 0  0, 0, 0, 1, 0"/></filter>
+  </svg>
 
-    <div class="video-wrapper">
-      <video id="webcam" autoplay playsinline></video>
-      <canvas id="output-canvas"></canvas>
+  <!-- Topbar com Acessibilidade -->
+  <div class="topbar">
+    <div class="topbar-container">
+      <div class="topbar-promo">
+        <span class="promo-badge">FRETE CORTESIA</span>
+        <span class="promo-text">Em compras acima de R$ 199 <span class="divider">•</span> Devolução em até 30 dias</span>
+      </div>
+      
+      <div class="topbar-accessibility">
+        <!-- Botão para ativar/desativar voz no Mouse -->
+        <button id="btn-toggle-hover-reader" class="audio-btn active" aria-label="Ativar ou desativar leitor ao passar o mouse">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
+          <span id="hover-reader-status">Voz no Mouse: LIGADA</span>
+        </button>
+
+        <!-- Botão para ouvir tudo -->
+        <button id="btn-read-page" class="audio-btn" aria-label="Ouvir toda a página">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+          <span>Ouvir Página Toda</span>
+        </button>
+
+        <!-- Filtro Daltonismo -->
+        <label for="vision-filter" class="accessibility-label">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+          Visão:
+        </label>
+        <div class="custom-select">
+          <select id="vision-filter">
+            <option value="default">Padrão</option>
+            <option value="protanopia">Protanopia (Sem Vermelho)</option>
+            <option value="deuteranopia">Deuteranopia (Sem Verde)</option>
+            <option value="tritanopia">Tritanopia (Sem Azul)</option>
+          </select>
+          <span class="select-chevron">▼</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Header -->
+  <header class="main-header">
+    <div class="header-container">
+      <a href="#" class="brand-logo" aria-label="Logotipo Lumière - Página Inicial">LUMIÈRE</a>
+
+      <nav class="nav-menu">
+        <a href="#" class="nav-link active">Feminino</a>
+        <a href="#" class="nav-link">Masculino</a>
+        <a href="#" class="nav-link">Editorial</a>
+        <a href="#" class="nav-link highlight">Guia de Cores</a>
+      </nav>
+
+      <div class="header-actions">
+        <button class="action-btn" id="btn-search" aria-label="Abrir campo de busca">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        </button>
+
+        <button class="action-btn" aria-label="Sacola de Compras com 0 itens">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
+          <span class="cart-badge" id="cart-counter">0</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Banner Hero -->
+  <section class="editorial-hero">
+    <div class="hero-bg"></div>
+    <div class="hero-content">
+      <span class="hero-tag">Acessibilidade Total</span>
+      <h1>Moda Percebida por Todos os Olhos e Sentidos</h1>
+      <p>Passe o mouse sobre os produtos para ouvir seus nomes, cores e sugestões em tempo real.</p>
+    </div>
+  </section>
+
+  <!-- Catálogo -->
+  <main class="collection-container" id="main-content">
+    <div class="collection-header">
+      <h2>Coleção Feminina & Essenciais</h2>
+      <p class="subtitle">Passe o mouse sobre as imagens ou descrições para ouvir a leitura.</p>
     </div>
 
-    <section class="display-panel" aria-live="polite">
-      <h2>Gesto Identificado:</h2>
-      <div id="gesture-output" class="large-text">Aguardando câmera...</div>
-      <button id="btn-speak" type="button" aria-label="Ouvir texto traduzido">🔊 Ouvir Tradução</button>
-    </section>
+    <div class="products-grid">
+
+      <!-- Item 1 -->
+      <article class="product-card">
+        <div class="media-box">
+          <img src="https://images.unsplash.com/photo-1595777457583-95e059d581b8?auto=format&fit=crop&w=800&q=80" alt="Foto do Vestido Mídi Amarelo Solar em tecido fluido de cetim">
+          <span class="texture-badge">Padronagem: Tecido Fluido</span>
+        </div>
+        <div class="product-details">
+          <div class="color-indicator">
+            <span class="swatch" style="background-color: #eab308;"></span>
+            <span class="color-name"><strong>Cor:</strong> Amarelo Canário Solar</span>
+          </div>
+          <h3 class="product-title">Vestido Mídi Satin Elegance</h3>
+          <p class="product-price">R$ 299,90</p>
+          <details class="accordion-guide">
+            <summary><span>Combinações Sugeridas</span><span class="chevron">▼</span></summary>
+            <div class="accordion-content">
+              <ul>
+                <li>Sandália de tiras salto fino Nude</li>
+                <li>Blazer estruturado Off-White por cima</li>
+                <li>Bolsa carteira Bege ou Dourada</li>
+              </ul>
+            </div>
+          </details>
+          <button class="btn-buy" aria-label="Adicionar Vestido Mídi Satin Elegance à Sacola">Adicionar à Sacola</button>
+        </div>
+      </article>
+
+      <!-- Item 2 -->
+      <article class="product-card">
+        <div class="media-box">
+          <img src="https://images.unsplash.com/photo-1539109136881-3be0616acf4b?auto=format&fit=crop&w=800&q=80" alt="Foto do Casaco longo sobretudo em tom nude avelã">
+          <span class="texture-badge">Padronagem: Lã e Tweed</span>
+        </div>
+        <div class="product-details">
+          <div class="color-indicator">
+            <span class="swatch" style="background-color: #d4a373;"></span>
+            <span class="color-name"><strong>Cor:</strong> Nude Avelã Warm</span>
+          </div>
+          <h3 class="product-title">Casaco Longo Alfaiataria</h3>
+          <p class="product-price">R$ 489,90</p>
+          <details class="accordion-guide">
+            <summary><span>Combinações Sugeridas</span><span class="chevron">▼</span></summary>
+            <div class="accordion-content">
+              <ul>
+                <li>Blusa gola alta tricot Off-White</li>
+                <li>Calça alfaiataria reta Preta</li>
+                <li>Bota de salto em couro Marrom Café</li>
+              </ul>
+            </div>
+          </details>
+          <button class="btn-buy" aria-label="Adicionar Casaco Longo Alfaiataria à Sacola">Adicionar à Sacola</button>
+        </div>
+      </article>
+
+      <!-- Item 3 -->
+      <article class="product-card">
+        <div class="media-box">
+          <img src="https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?auto=format&fit=crop&w=800&q=80" alt="Foto do Conjunto cropped e saia em algodão amarelo manteiga">
+          <span class="texture-badge">Padronagem: Algodão Ribana</span>
+        </div>
+        <div class="product-details">
+          <div class="color-indicator">
+            <span class="swatch" style="background-color: #facc15;"></span>
+            <span class="color-name"><strong>Cor:</strong> Amarelo Manteiga</span>
+          </div>
+          <h3 class="product-title">Conjunto Minimalist Ribbed</h3>
+          <p class="product-price">R$ 219,90</p>
+          <details class="accordion-guide">
+            <summary><span>Combinações Sugeridas</span><span class="chevron">▼</span></summary>
+            <div class="accordion-content">
+              <ul>
+                <li>Jaqueta jeans de lavagem clara</li>
+                <li>Tênis casual sola baixa Branco</li>
+                <li>Bolsa tiracolo em tom Palha ou Bege</li>
+              </ul>
+            </div>
+          </details>
+          <button class="btn-buy" aria-label="Adicionar Conjunto Minimalist Ribbed à Sacola">Adicionar à Sacola</button>
+        </div>
+      </article>
+
+      <!-- Item 4 -->
+      <article class="product-card">
+        <div class="media-box">
+          <img src="https://images.unsplash.com/photo-1564257631407-4deb1f99d992?auto=format&fit=crop&w=800&q=80" alt="Foto da Camisa social feminina de seda cor off-white">
+          <span class="texture-badge">Padronagem: Seda Pura</span>
+        </div>
+        <div class="product-details">
+          <div class="color-indicator">
+            <span class="swatch" style="background-color: #f8fafc; border: 1px solid #cbd5e1;"></span>
+            <span class="color-name"><strong>Cor:</strong> Off-White Pérsio</span>
+          </div>
+          <h3 class="product-title">Camisa Fluid Silk</h3>
+          <p class="product-price">R$ 279,90</p>
+          <details class="accordion-guide">
+            <summary><span>Combinações Sugeridas</span><span class="chevron">▼</span></summary>
+            <div class="accordion-content">
+              <ul>
+                <li>Calça pantalona Azul Marinho ou Preta</li>
+                <li>Saia mídi plissada Nude</li>
+                <li>Scarpin clássico ou mocassim de couro</li>
+              </ul>
+            </div>
+          </details>
+          <button class="btn-buy" aria-label="Adicionar Camisa Fluid Silk à Sacola">Adicionar à Sacola</button>
+        </div>
+      </article>
+
+    </div>
   </main>
+
+  <!-- WIDGET VLIBRAS (Boneco de Libras para Surdos) -->
+  <div vw class="enabled">
+    <div vw-access-button class="active"></div>
+    <div vw-plugin-wrapper>
+      <div class="vw-plugin-top-wrapper"></div>
+    </div>
+  </div>
+  <script src="https://vlibras.gov.br/app/vlibras-plugin.js"></script>
+  <script>
+    new window.VLibras.Widget('https://vlibras.gov.br/app');
+  </script>
 
   <script src="script.js"></script>
 </body>
